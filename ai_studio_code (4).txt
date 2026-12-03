@@ -1,0 +1,912 @@
+$dir = Join-Path ([Environment]::GetFolderPath('Desktop')) 'attirances-app'
+New-Item -ItemType Directory -Path $dir -Force | Out-Null
+$utf8NoBom = New-Object System.Text.UTF8Encoding $false
+
+$manifestJson = @'
+{
+  "name": "Attirances — Rencontres Authentiques",
+  "short_name": "Attirances",
+  "description": "Rencontres authentiques, photos et groupe ouverts dès le départ, sécurité active et modèle transparent à 25 %.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#fbf6f0",
+  "theme_color": "#d95d43",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
+'@
+
+$swJs = @'
+const CACHE_NAME = "attirances-pwa-v1";
+const ASSETS = ["./", "./index.html", "./manifest.json", "./icon.svg"];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)));
+  self.skipWaiting();
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    )
+  );
+  self.clients.claim();
+});
+
+self.addEventListener("fetch", (event) => {
+  if (event.request.method !== "GET") return;
+  event.respondWith(
+    caches.match(event.request).then((cached) => {
+      const networkFetch = fetch(event.request)
+        .then((response) => {
+          if (response && response.status === 200 && response.type === "basic") {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return response;
+        })
+        .catch(() => cached);
+      return cached || networkFetch;
+    })
+  );
+});
+'@
+
+$iconSvg = @'
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#d95d43"/>
+  <path d="M256 416s-140-88-140-186c0-52 40-92 88-92 31 0 52 17 52 34 0-17 21-34 52-34 48 0 88 40 88 92 0 98-140 186-140 186z" fill="#ffffff"/>
+</svg>
+'@
+
+$indexHtml = @'
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#d95d43" id="metaThemeColor" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Attirances" />
+  <meta name="description" content="Attirances — Rencontres authentiques, photos et groupe ouverts dès le départ, sécurité active et modèle transparent." />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <title>Attirances — Application</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root, [data-theme="warm-light"] {
+      --bg-page: #fbf6f0; --bg-surface: #ffffff; --bg-subtle: #f5ece2; --bg-input: #fffdfa;
+      --text-primary: #261c18; --text-muted: #5c4b43; --text-faint: #78655d; --border-color: #ead9c9;
+      --accent: #d95d43; --accent-hover: #be4930; --accent-soft: #fdeae4; --accent-text: #ffffff;
+      --ring-color: rgba(217, 93, 67, 0.25); --card-shadow: 0 12px 30px -18px rgba(66, 36, 22, 0.22);
+      --success-text: #047857; --warning-text: #b45309; --danger-text: #b91c1c;
+      --callout-success-bg: #ecfdf5; --callout-success-border: #a7f3d0; --callout-success-text: #065f46;
+    }
+    [data-theme="elegant-dark"] {
+      --bg-page: #141113; --bg-surface: #1e191c; --bg-subtle: #282126; --bg-input: #171315;
+      --text-primary: #f7f1ed; --text-muted: #d1c3bc; --text-faint: #aa9991; --border-color: #3b3036;
+      --accent: #e5735a; --accent-hover: #cf5c43; --accent-soft: rgba(229, 115, 90, 0.18); --accent-text: #181214;
+      --ring-color: rgba(229, 115, 90, 0.32); --card-shadow: 0 14px 32px -18px rgba(0, 0, 0, 0.65);
+      --success-text: #6ee7b7; --warning-text: #fcd34d; --danger-text: #fca5a5;
+      --callout-success-bg: rgba(16, 185, 129, 0.12); --callout-success-border: rgba(52, 211, 153, 0.35); --callout-success-text: #d1fae5;
+    }
+    [data-theme="soft-rose"] {
+      --bg-page: #fdf4f6; --bg-surface: #ffffff; --bg-subtle: #f9e8ed; --bg-input: #fffafb;
+      --text-primary: #2d1820; --text-muted: #664451; --text-faint: #845e6c; --border-color: #efd2dc;
+      --accent: #c94b72; --accent-hover: #ad395d; --accent-soft: #fce7ee; --accent-text: #ffffff;
+      --ring-color: rgba(201, 75, 114, 0.25); --card-shadow: 0 12px 30px -18px rgba(105, 34, 59, 0.2);
+      --success-text: #047857; --warning-text: #b45309; --danger-text: #b91c1c;
+      --callout-success-bg: #ecfdf5; --callout-success-border: #a7f3d0; --callout-success-text: #065f46;
+    }
+    body {
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-page); color: var(--text-primary);
+      transition: background-color 0.25s ease, color 0.25s ease;
+      -webkit-tap-highlight-color: transparent;
+      padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    }
+    @media (min-width: 768px) { body { padding-bottom: 2.5rem; } }
+    h1, h2, h3, .font-editorial { font-family: "Fraunces", Georgia, serif; }
+    .themed-surface { background-color: var(--bg-surface); border-color: var(--border-color); box-shadow: var(--card-shadow); }
+    .themed-subtle { background-color: var(--bg-subtle); border-color: var(--border-color); }
+    .themed-input { background-color: var(--bg-input); border-color: var(--border-color); color: var(--text-primary); }
+    .themed-input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--ring-color); }
+    .themed-muted { color: var(--text-muted); }
+    .themed-faint { color: var(--text-faint); }
+    .status-success-text { color: var(--success-text); }
+    .status-warning-text { color: var(--warning-text); }
+    .status-danger-text { color: var(--danger-text); }
+    .callout-success { background-color: var(--callout-success-bg); border-color: var(--callout-success-border); color: var(--callout-success-text); }
+    .themed-accent-btn { background-color: var(--accent); color: var(--accent-text); transition: background-color 0.2s ease, transform 0.15s ease; }
+    .themed-accent-btn:hover:not(:disabled) { background-color: var(--accent-hover); }
+    .themed-accent-btn:active:not(:disabled) { transform: scale(0.98); }
+    .themed-accent-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .nav-tab[aria-selected="true"] { background-color: var(--accent); color: var(--accent-text); border-color: var(--accent); box-shadow: 0 8px 20px -10px var(--accent); }
+    .nav-tab[aria-selected="false"] { background-color: var(--bg-surface); color: var(--text-muted); border-color: var(--border-color); }
+    .nav-tab[aria-selected="false"]:hover { color: var(--text-primary); background-color: var(--bg-subtle); }
+    .mobile-nav-btn[aria-selected="true"] { color: var(--accent); }
+    .mobile-nav-btn[aria-selected="false"] { color: var(--text-faint); }
+    .mobile-nav-pill { transition: background-color 0.2s ease; }
+    .mobile-nav-btn[aria-selected="true"] .mobile-nav-pill { background-color: var(--accent-soft); }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    *:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+  </style>
+</head>
+<body data-theme="warm-light" class="min-h-screen antialiased selection:bg-[var(--accent-soft)]">
+  <header class="sticky top-0 z-30 backdrop-blur-md border-b themed-surface" style="background-color: color-mix(in srgb, var(--bg-surface) 92%, transparent); padding-top: env(safe-area-inset-top);">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex items-center gap-3">
+          <div aria-hidden="true" class="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center text-lg sm:text-xl font-bold shrink-0 themed-accent-btn">♥</div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-lg sm:text-2xl font-bold tracking-tight">Attirances</h1>
+              <span class="text-[10px] sm:text-[11px] font-semibold px-2 py-0.5 rounded-full themed-subtle border themed-muted">10 €/mois • 25 %</span>
+              <span id="networkStatusPill" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900">En ligne</span>
+            </div>
+            <p class="text-[11px] sm:text-xs themed-muted hidden sm:block">Rencontres authentiques, photos et groupe ouverts dès le départ, sécurité active.</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="installAppBtn" class="themed-accent-btn rounded-2xl px-3 py-2 text-xs font-semibold cursor-pointer flex items-center gap-1.5"><span>📲</span><span>Installer l'app</span></button>
+          <div class="flex items-center gap-1 themed-subtle border rounded-2xl p-1">
+            <label for="themeSelector" class="sr-only">Choisir l'ambiance visuelle</label>
+            <select id="themeSelector" aria-label="Choisir l'ambiance visuelle" class="themed-input rounded-xl border px-2 py-1.5 text-xs font-semibold outline-none cursor-pointer">
+              <option value="warm-light">☀️ Clair</option>
+              <option value="elegant-dark">🌙 Sombre</option>
+              <option value="soft-rose">🌸 Rosé</option>
+            </select>
+          </div>
+          <button type="button" id="resetDemoBtn" class="themed-surface rounded-2xl border px-2.5 py-2 text-xs font-semibold themed-muted hover:text-[var(--text-primary)] transition cursor-pointer" title="Effacer et réinitialiser les données locales">↺</button>
+        </div>
+      </div>
+
+      <div id="statusSummaryBanner" class="themed-subtle rounded-2xl border px-3 py-2 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-1.5 text-[11px] sm:text-xs">
+        <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span class="font-semibold" id="bannerMemberStatus">● Connecté : Camille (Abonné 10 €/mois)</span>
+          <span class="themed-faint hidden sm:inline" aria-hidden="true">•</span>
+          <span class="themed-muted hidden sm:inline">Photos &amp; Groupe : <strong>Actifs</strong></span>
+          <span class="themed-faint hidden sm:inline" aria-hidden="true">•</span>
+          <span id="bannerMessagingRule" class="themed-muted">Messagerie : <strong>Offerte sous 100 000</strong></span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="bannerPaymentRule" class="font-medium themed-muted">Paiement : Facture opérateur • Orange</span>
+          <span id="bannerPersistenceBadge" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-900">Sauvegarde locale active</span>
+        </div>
+      </div>
+
+      <nav aria-label="Sections principales" role="tablist" class="hidden md:flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">
+        <button type="button" role="tab" id="tab-discover" aria-selected="true" aria-controls="panel-discover" data-tab="discover" class="nav-tab shrink-0 rounded-2xl border px-4 py-2 text-xs sm:text-sm font-semibold transition cursor-pointer">Découverte &amp; Sécurité</button>
+        <button type="button" role="tab" id="tab-photos" aria-selected="false" aria-controls="panel-photos" data-tab="photos" class="nav-tab shrink-0 rounded-2xl border px-4 py-2 text-xs sm:text-sm font-semibold transition cursor-pointer">Galerie Photos</button>
+        <button type="button" role="tab" id="tab-group" aria-selected="false" aria-controls="panel-group" data-tab="group" class="nav-tab shrink-0 rounded-2xl border px-4 py-2 text-xs sm:text-sm font-semibold transition cursor-pointer">Groupe Public</button>
+        <button type="button" role="tab" id="tab-messages" aria-selected="false" aria-controls="panel-messages" data-tab="messages" class="nav-tab shrink-0 rounded-2xl border px-4 py-2 text-xs sm:text-sm font-semibold transition cursor-pointer">Messagerie</button>
+        <button type="button" role="tab" id="tab-account" aria-selected="false" aria-controls="panel-account" data-tab="account" class="nav-tab shrink-0 rounded-2xl border px-4 py-2 text-xs sm:text-sm font-semibold transition cursor-pointer">Mon Compte &amp; Part</button>
+        <button type="button" role="tab" id="tab-payments" aria-selected="false" aria-controls="panel-payments" data-tab="payments" class="nav-tab shrink-0 rounded-2xl border px-4 py-2 text-xs sm:text-sm font-semibold transition cursor-pointer">Paiements &amp; 25 %</button>
+      </nav>
+    </div>
+  </header>
+
+  <nav aria-label="Navigation mobile" class="md:hidden fixed bottom-0 inset-x-0 z-30 border-t themed-surface safe-bottom backdrop-blur-md" style="background-color: color-mix(in srgb, var(--bg-surface) 95%, transparent);">
+    <div class="grid grid-cols-6 gap-0.5 px-1 py-1.5">
+      <button type="button" data-tab="discover" aria-selected="true" class="mobile-nav-btn flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-semibold cursor-pointer"><span class="mobile-nav-pill px-2.5 py-0.5 rounded-full text-sm">🧭</span><span>Découvrir</span></button>
+      <button type="button" data-tab="photos" aria-selected="false" class="mobile-nav-btn flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-semibold cursor-pointer"><span class="mobile-nav-pill px-2.5 py-0.5 rounded-full text-sm">📷</span><span>Photos</span></button>
+      <button type="button" data-tab="group" aria-selected="false" class="mobile-nav-btn flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-semibold cursor-pointer"><span class="mobile-nav-pill px-2.5 py-0.5 rounded-full text-sm">👥</span><span>Groupe</span></button>
+      <button type="button" data-tab="messages" aria-selected="false" class="mobile-nav-btn relative flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-semibold cursor-pointer"><span class="mobile-nav-pill px-2.5 py-0.5 rounded-full text-sm">💬</span><span>Messages</span></button>
+      <button type="button" data-tab="account" aria-selected="false" class="mobile-nav-btn flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-semibold cursor-pointer"><span class="mobile-nav-pill px-2.5 py-0.5 rounded-full text-sm">👤</span><span>Compte</span></button>
+      <button type="button" data-tab="payments" aria-selected="false" class="mobile-nav-btn flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-semibold cursor-pointer"><span class="mobile-nav-pill px-2.5 py-0.5 rounded-full text-sm">💶</span><span>25 %</span></button>
+    </div>
+  </nav>
+
+  <aside id="rgpdBanner" role="dialog" aria-label="Gestion des traceurs et cookies non essentiels" class="fixed bottom-20 md:bottom-4 inset-x-0 z-40 px-4 sm:px-6 lg:px-8 pointer-events-none">
+    <div class="max-w-6xl mx-auto pointer-events-auto themed-surface rounded-3xl border p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-2xl">
+      <div class="space-y-1.5 max-w-3xl">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full" style="background-color: var(--accent-soft); color: var(--accent);">RGPD • Traceurs non essentiels</span>
+          <span id="rgpdBannerChoiceStatus" class="text-[11px] font-semibold themed-muted">Traceurs non essentiels : Inactifs par défaut</span>
+        </div>
+        <h2 class="text-sm sm:text-base font-bold">Vos préférences de confidentialité sur Attirances</h2>
+        <p class="text-xs themed-muted leading-relaxed">Le stockage local nécessaire au fonctionnement de l'application reste actif. Les traceurs non essentiels restent <strong>désactivés par défaut</strong> sans votre accord explicite.</p>
+      </div>
+      <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+        <button type="button" id="rgpdRefuseAllBtn" class="themed-surface rounded-xl border px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer">Refuser tout</button>
+        <button type="button" id="rgpdAcceptAllBtn" class="themed-accent-btn rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer">Accepter tout</button>
+        <button type="button" id="rgpdHideBannerBtn" class="themed-subtle rounded-xl border px-3 py-2 text-xs font-semibold themed-muted hover:text-[var(--text-primary)] cursor-pointer">Fermer</button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
+    <div id="globalNoticeBox" role="status" aria-live="polite" class="hidden rounded-2xl border px-4 py-3 text-xs sm:text-sm font-medium flex items-center justify-between gap-3 callout-success">
+      <span id="globalNoticeText"></span>
+      <button type="button" id="closeNoticeBtn" class="text-xs font-bold underline cursor-pointer shrink-0">Fermer</button>
+    </div>
+
+    <section aria-labelledby="thresholdTitle" class="themed-surface rounded-3xl border p-4 sm:p-6 space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full" style="background-color: var(--accent-soft); color: var(--accent);">Cap communautaire : 100 000 abonnés</span>
+            <span id="thresholdStatusBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-950">Sous le seuil • Photos, Groupe &amp; Messagerie ouverts</span>
+          </div>
+          <h2 id="thresholdTitle" class="text-lg sm:text-xl font-bold pt-1"><span id="subscriberCountDisplay">1 250</span> <span class="font-normal text-sm themed-muted">/ 100 000 abonnés</span></h2>
+          <p id="thresholdExplanation" class="text-xs sm:text-sm themed-muted leading-relaxed">La galerie photos et le groupe public sont ouverts dès maintenant. Sous 100 000 abonnés, la messagerie est offerte ; au-delà, l'abonnement de référence de 10 €/mois s'applique pleinement.</p>
+        </div>
+        <div class="themed-subtle rounded-2xl border p-3.5 flex flex-col gap-2.5 lg:w-80 shrink-0">
+          <div class="flex items-center justify-between text-xs font-semibold">
+            <label for="subscriberSlider">Simuler le nombre d'abonnés</label>
+            <span id="subscriberPercentLabel" class="font-bold" style="color: var(--accent);">1,25 %</span>
+          </div>
+          <input id="subscriberSlider" type="range" min="0" max="150000" step="250" value="1250" class="w-full cursor-pointer accent-[var(--accent)]" />
+          <div class="grid grid-cols-3 gap-1.5">
+            <button type="button" data-sub-preset="1250" class="sub-preset-btn themed-surface rounded-xl border py-1.5 text-[11px] font-semibold cursor-pointer">1 250</button>
+            <button type="button" data-sub-preset="25000" class="sub-preset-btn themed-surface rounded-xl border py-1.5 text-[11px] font-semibold cursor-pointer">25 000</button>
+            <button type="button" data-sub-preset="100000" class="sub-preset-btn themed-surface rounded-xl border py-1.5 text-[11px] font-semibold cursor-pointer">100 000+</button>
+          </div>
+        </div>
+      </div>
+      <div class="w-full h-3 rounded-full overflow-hidden themed-subtle border" role="progressbar" aria-label="Progression vers 100 000 abonnés" aria-valuemin="0" aria-valuemax="100000" aria-valuenow="1250" id="subscriberProgressContainer">
+        <div id="subscriberProgressBar" class="h-full rounded-full transition-all duration-300" style="width: 1.25%; background-color: var(--accent);"></div>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
+        <div class="themed-subtle rounded-2xl border p-3.5 sm:p-4"><div class="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full inline-block" style="background-color: var(--accent-soft); color: var(--accent);">Accès immédiat</div><h3 class="text-base font-bold mt-2">Photos &amp; Groupe ouverts</h3><p class="text-xs themed-muted mt-1 leading-relaxed">Publiez des photos réelles, réagissez et échangez dans le groupe public dès aujourd'hui.</p></div>
+        <div class="themed-subtle rounded-2xl border p-3.5 sm:p-4"><div class="text-xs font-bold uppercase tracking-wider bg-sky-100 text-sky-950 px-2.5 py-0.5 rounded-full inline-block">Sécurité &amp; cadre</div><h3 class="text-base font-bold mt-2">Modération &amp; filtrage</h3><p class="text-xs themed-muted mt-1 leading-relaxed">Filtrez les profils, bloquez ou signalez un membre et bloquez automatiquement les liens suspects.</p></div>
+        <div class="themed-subtle rounded-2xl border p-3.5 sm:p-4"><div class="text-xs font-bold uppercase tracking-wider bg-amber-100 text-amber-950 px-2.5 py-0.5 rounded-full inline-block">25 % des bénéfices nets</div><h3 class="text-base font-bold mt-2">Abonnement 10 €/mois &amp; RIB</h3><p class="text-xs themed-muted mt-1 leading-relaxed">Simulez l'abonnement à 10 €/mois, les moyens de paiement en France et la part reversée.</p></div>
+      </div>
+    </section>
+
+    <section id="panel-discover" role="tabpanel" aria-labelledby="tab-discover" class="tab-panel space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 space-y-5">
+          <div class="themed-surface rounded-3xl border p-5 sm:p-6 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div><h2 class="text-lg sm:text-xl font-bold">Découverte de membres</h2><p class="text-xs sm:text-sm themed-muted">Recherchez par prénom, ville ou centre d'intérêt, filtrez par intention et protégez vos échanges.</p></div>
+              <span id="discoverResultsCount" class="text-xs font-semibold px-3 py-1 rounded-full themed-subtle border themed-muted self-start">0 profil affiché</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div><label for="filterSearch" class="block text-[11px] font-semibold uppercase tracking-wide themed-faint mb-1">Mot-clé / Bio</label><input id="filterSearch" type="text" placeholder="Ex. photo, café, vélo..." class="themed-input w-full rounded-xl border px-3 py-2 text-xs sm:text-sm outline-none" /></div>
+              <div><label for="filterCity" class="block text-[11px] font-semibold uppercase tracking-wide themed-faint mb-1">Ville</label><input id="filterCity" type="text" placeholder="Ex. Lyon, Paris, Bordeaux..." class="themed-input w-full rounded-xl border px-3 py-2 text-xs sm:text-sm outline-none" /></div>
+              <div><label for="filterIntention" class="block text-[11px] font-semibold uppercase tracking-wide themed-faint mb-1">Intention</label><select id="filterIntention" class="themed-input w-full rounded-xl border px-3 py-2 text-xs sm:text-sm font-medium outline-none cursor-pointer"><option value="Toutes">Toutes les intentions</option><option value="Relation sérieuse">Relation sérieuse</option><option value="Rencontre & sorties">Rencontre &amp; sorties</option><option value="Discussion & amitié">Discussion &amp; amitié</option></select></div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <label class="inline-flex items-center gap-2 text-xs sm:text-sm font-medium cursor-pointer"><input id="filterOnlineOnly" type="checkbox" class="rounded accent-[var(--accent)] w-4 h-4 cursor-pointer" /><span>Membres en ligne uniquement</span></label>
+              <button type="button" id="resetFiltersBtn" class="themed-subtle rounded-xl border px-3 py-1.5 text-xs font-semibold themed-muted hover:text-[var(--text-primary)] cursor-pointer">Réinitialiser les filtres</button>
+            </div>
+          </div>
+          <div id="profilesGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </div>
+        <div class="space-y-5">
+          <div class="themed-surface rounded-3xl border p-5 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between gap-2"><h2 class="text-lg font-bold">Sécurité &amp; Signalement</h2><span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-rose-100 text-rose-900">Protection active</span></div>
+            <p class="text-xs sm:text-sm themed-muted leading-relaxed">Signalez un comportement inapproprié ou un lien suspect. Chaque signalement est enregistré dans le journal de modération.</p>
+            <form id="reportForm" class="space-y-3">
+              <div><label for="reportTargetSelect" class="block text-[11px] font-semibold uppercase tracking-wide themed-faint mb-1">Membre à signaler</label><select id="reportTargetSelect" class="themed-input w-full rounded-xl border px-3 py-2 text-xs sm:text-sm font-medium outline-none cursor-pointer"></select></div>
+              <div><label for="reportReasonSelect" class="block text-[11px] font-semibold uppercase tracking-wide themed-faint mb-1">Motif</label><select id="reportReasonSelect" class="themed-input w-full rounded-xl border px-3 py-2 text-xs sm:text-sm font-medium outline-none cursor-pointer"><option value="Comportement irrespectueux ou harcèlement">Comportement irrespectueux ou harcèlement</option><option value="Suspicion de faux profil ou usurpation">Suspicion de faux profil ou usurpation</option><option value="Spam, démarchage ou lien externe">Spam, démarchage ou lien externe</option><option value="Contenu sensible ou inapproprié">Contenu sensible ou inapproprié</option></select></div>
+              <button type="submit" class="themed-accent-btn w-full rounded-xl py-2.5 text-xs sm:text-sm font-semibold cursor-pointer">Envoyer un signalement</button>
+            </form>
+            <p id="reportFeedback" aria-live="polite" class="text-xs font-medium status-success-text min-h-[1rem]"></p>
+            <div class="pt-2 border-t" style="border-color: var(--border-color);">
+              <div class="flex items-center justify-between mb-2"><span class="text-xs font-bold uppercase tracking-wide themed-faint">Membres bloqués</span><span id="blockedCountBadge" class="text-xs font-semibold themed-muted">0</span></div>
+              <div id="blockedUsersList" class="space-y-2 text-xs"></div>
+            </div>
+          </div>
+          <div class="themed-surface rounded-3xl border p-5 sm:p-6 space-y-3">
+            <div class="flex items-center justify-between"><h3 class="text-base font-bold">Journal de modération</h3><span class="text-[11px] font-semibold themed-faint">Filtre sensible actif</span></div>
+            <div id="moderationLogList" class="space-y-2.5 max-h-72 overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="panel-photos" role="tabpanel" aria-labelledby="tab-photos" class="tab-panel hidden space-y-6">
+      <div class="themed-surface rounded-3xl border p-5 sm:p-6 space-y-5">
+        <div>
+          <div class="flex flex-wrap items-center gap-2"><h2 class="text-lg sm:text-xl font-bold">Galerie Photos</h2><span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900">Accessible dès maintenant</span></div>
+          <p class="text-xs sm:text-sm themed-muted mt-1">Importez une vraie photo depuis votre appareil (compressée automatiquement) ou publiez une carte ambiance.</p>
+        </div>
+        <form id="addPhotoForm" class="themed-subtle rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+          <div class="lg:col-span-2"><label for="photoCaptionInput" class="block text-[11px] font-semibold uppercase tracking-wide themed-faint mb-1">Légende de la photo</label><input id="photoCaptionInput" type="text" maxlength="140" placeholder="Ex. Balade au coucher du soleil..." class="themed-input w-full rounded-xl border px-3 py-2 text-xs sm:text-sm outline-none" /></div>
+          <div><label for="photoTagInput" class="block text-[11px] font-semibold uppercase tracking-wide themed-faint mb-1">Lieu / Ambiance</label><input id="photoTagInput" type="text" maxlength="50" placeholder="Ex. Lyon • Terrasse" class="themed-input w-full rounded-xl border px-3 py-2 text-xs sm:text-sm outline-none" /></div>
+          <div><label for="photoFileInput" class="block text-[11px] font-semibold uppercase tracking-wide themed-faint mb-1">Image (optionnel)</label><input id="photoFileInput" type="file" accept="image/*" class="themed-input w-full rounded-xl border px-2 py-1.5 text-xs outline-none cursor-pointer" /></div>
+          <button type="submit" class="themed-accent-btn rounded-xl py-2.5 px-4 text-xs sm:text-sm font-semibold cursor-pointer">+ Publier</button>
+        </form>
+        <p id="photoFeedback" aria-live="polite" class="text-xs font-medium status-success-text min-h-[1rem]"></p>
+        <div id="photosGrid" class="grid grid-cols-1 md:grid-cols-3 gap-5"></div>
+      </div>
+    </section>
+
+    <section id="panel-group" role="tabpanel" aria-labelledby="tab-group" class="tab-panel hidden space-y-6">
+      <div class="themed-surface rounded-3xl border p-5 sm:p-6 space-y-4">
+        <div>
+          <div class="flex flex-wrap items-center gap-2"><h2 class="text-lg sm:text-xl font-bold">Groupe Public</h2><span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900">Ouvert dès maintenant</span></div>
+          <p class="text-xs sm:text-sm themed-muted mt-1">Espace d'échange collectif ouvert dès le lancement. Les contenus sensibles et liens non autorisés sont filtrés automatiquement.</p>
+        </div>
+        <div id="groupMessagesList" class="themed-subtle rounded-2xl border p-4 space-y-3 max-h-96 overflow-y-auto"></div>
+        <form id="groupMessageForm" class="flex flex-col sm:flex-row gap-2.5">
+          <label for="groupMessageInput" class="sr-only">Message dans le groupe public</label>
+          <input id="groupMessageInput" type="text" maxlength="400" placeholder="Écrire un message bienveillant dans le groupe public..." class="themed-input flex-1 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm outline-none" />
+          <button type="submit" class="themed-accent-btn rounded-xl px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer shrink-0">Envoyer</button>
+        </form>
+        <p id="groupMessageFeedback" aria-live="polite" class="text-xs font-medium min-h-[1rem]"></p>
+      </div>
+    </section>
+
+    <section id="panel-messages" role="tabpanel" aria-labelledby="tab-messages" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="themed-surface rounded-3xl border p-5 space-y-3">
+          <h2 class="text-lg font-bold">Conversations</h2>
+          <p class="text-xs themed-muted">Choisissez un membre pour discuter en privé (hors membres bloqués).</p>
+          <div id="conversationsList" class="space-y-2"></div>
+        </div>
+        <div class="lg:col-span-2 themed-surface rounded-3xl border p-5 sm:p-6 flex flex-col justify-between gap-4 min-h-[420px]">
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b" style="border-color: var(--border-color);">
+              <div><h3 id="chatHeaderTitle" class="text-lg font-bold">Discussion avec Lucas</h3><p id="chatRuleSubtitle" class="text-xs themed-muted">Messagerie offerte sous 100 000 abonnés • Filtrage de sécurité actif</p></div>
+              <span id="chatAccessBadge" class="text-xs font-semibold px-3 py-1 rounded-full bg-emerald-100 text-emerald-900">Accès actif</span>
+            </div>
+            <div id="directMessagesThread" class="themed-subtle rounded-2xl border p-4 space-y-3 max-h-72 overflow-y-auto"></div>
+          </div>
+          <div class="space-y-2">
+            <form id="directMessageForm" class="flex flex-col sm:flex-row gap-2.5">
+              <label for="directMessageInput" class="sr-only">Message privé</label>
+              <input id="directMessageInput" type="text" maxlength="400" placeholder="Écrire un message privé..." class="themed-input flex-1 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm outline-none" />
+              <button type="submit" id="sendDirectMessageBtn" class="themed-accent-btn rounded-xl px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer shrink-0">Envoyer</button>
+            </form>
+            <p id="directMessageFeedback" aria-live="polite" class="text-xs font-medium min-h-[1rem]"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="panel-account" role="tabpanel" aria-labelledby="tab-account" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="themed-surface rounded-3xl border p-5 sm:p-6 space-y-4">
+          <div class="flex items-center justify-between gap-2"><h2 class="text-lg font-bold">Statut du compte</h2><span id="accountStatusBadge" class="rounded-full px-3 py-1 text-xs font-semibold bg-emerald-100 text-emerald-900">Abonné actif</span></div>
+          <p class="text-xs sm:text-sm themed-muted leading-relaxed">Gérez votre session simulée, votre abonnement mensuel de <strong id="accountPlanAmountLabel">10 €/mois</strong>, votre moyen de paiement et votre éligibilité aux 25 %.</p>
+          <div class="themed-subtle rounded-2xl border p-4 space-y-2 text-xs sm:text-sm">
+            <div class="flex justify-between gap-2"><span class="themed-muted">Membre connecté :</span><strong id="accountMemberName">Camille • Lyon</strong></div>
+            <div class="flex justify-between gap-2"><span class="themed-muted">Forfait mensuel :</span><strong id="accountMonthlyFee">10,00 € / mois</strong></div>
+            <div class="flex justify-between gap-2"><span class="themed-muted">Moyen de paiement :</span><strong id="accountPaymentMethodLabel" class="text-right">Facture opérateur • Orange</strong></div>
+            <div class="flex justify-between gap-2"><span class="themed-muted">Éligibilité 25 % :</span><strong id="accountEligibilityText" class="status-success-text">Éligible (abonné)</strong></div>
+          </div>
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button type="button" id="toggleSubscriptionBtn" class="themed-accent-btn rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer">Basculer statut abonné</button>
+            <button type="button" id="toggleSessionBtn" class="themed-surface rounded-xl border px-4 py-2 text-xs sm:text-sm font-semibold cursor-pointer">Déconnecter / Reconnecter</button>
+          </div>
+          <p id="accountFeedback" aria-live="polite" class="text-xs font-medium status-success-text min-h-[1rem]"></p>
+        </div>
+
+        <div class="themed-surface rounded-3xl border p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2"><h2 class="text-lg font-bold">Inscription &amp; Consentement RGPD</h2><span id="registrationStatusBadge" class="rounded-full px-3 py-1 text-xs font-semibold themed-subtle border themed-muted">À valider</span></div>
+          <p class="text-xs sm:text-sm themed-muted leading-relaxed">Distinguez l'ouverture du compte des choix optionnels non cochés d'avance. Vous pouvez modifier ou retirer vos consentements à tout moment.</p>
+          <form id="registrationConsentForm" class="space-y-3.5" novalidate>
+            <div><label for="regEmailInput" class="block text-[11px] font-semibold uppercase tracking-wide themed-faint mb-1">Adresse e-mail d'inscription</label><input id="regEmailInput" type="email" placeholder="ex. camille@exemple.fr" class="themed-input w-full rounded-xl border px-3 py-2 text-xs sm:text-sm outline-none" /></div>
+            <div class="themed-subtle rounded-2xl border p-3.5 space-y-2">
+              <div class="text-[11px] font-bold uppercase tracking-wide" style="color: var(--accent);">1. Nécessaire à l'ouverture du compte</div>
+              <label class="flex items-start gap-2.5 text-xs leading-relaxed cursor-pointer"><input id="regAcceptTermsCheckbox" type="checkbox" class="mt-0.5 rounded accent-[var(--accent)] w-4 h-4 shrink-0 cursor-pointer" /><span>J'accepte les <strong>CGU</strong> et j'ai pris connaissance de la <strong>Politique de confidentialité</strong> pour mon compte Attirances.</span></label>
+            </div>
+            <div class="themed-subtle rounded-2xl border p-3.5 space-y-2.5">
+              <div class="text-[11px] font-bold uppercase tracking-wide themed-muted">2. Options distinctes (non cochées d'avance)</div>
+              <label class="flex items-start gap-2.5 text-xs leading-relaxed cursor-pointer"><input id="regOptCommunityUpdatesCheckbox" type="checkbox" class="mt-0.5 rounded accent-[var(--accent)] w-4 h-4 shrink-0 cursor-pointer" /><span>Recevoir les actualités de la communauté Attirances et les étapes vers les 100 000 abonnés.</span></label>
+              <label class="flex items-start gap-2.5 text-xs leading-relaxed cursor-pointer"><input id="regOptAnalyticsCheckbox" type="checkbox" class="mt-0.5 rounded accent-[var(--accent)] w-4 h-4 shrink-0 cursor-pointer" /><span>Autoriser la mesure d'audience optionnelle pour améliorer l'ergonomie de l'application.</span></label>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="submit" class="themed-accent-btn flex-1 rounded-xl py-2.5 px-4 text-xs sm:text-sm font-semibold cursor-pointer">Valider mes choix</button>
+              <button type="button" id="withdrawOptConsentsBtn" class="themed-surface rounded-xl border py-2.5 px-3 text-xs font-semibold themed-muted hover:text-[var(--text-primary)] cursor-pointer">Retirer mes options</button>
+            </div>
+          </form>
+          <p id="registrationFeedback" aria-live="polite" class="text-xs font-medium min-h-[1rem]"></p>
+        </div>
+
+        <div class="themed-surface rounded-3xl border p-5 sm:p-6 space-y-4">
+          <h2 class="text-lg font-bold">Édition de mon profil</h2>
+          <p class="text-xs sm:text-sm themed-muted">Mettez à jour vos informations visibles sur votre carte de découverte (droit de rectification).</p>
+          <form id="profileEditForm" class="space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+              <div><label for="profileNameInput" class="block text-[11px] font-semibold uppercase tracking-wide themed-faint mb-1">Prénom</label><input id="profileNameInput" type="text" maxlength="40" class="themed-input w-full rounded-xl border px-3 py-2 text-xs sm:text-sm outline-none" /></div>
+              <div><label for="profileAgeInput" class="block text-[11px] font-semibold uppercase tracking-wide themed-faint mb-1">Âge (18+)</label><input id="profileAgeInput" type="number" min="18" max="99" class="themed-input w-full rounded-xl border px-3 py-2 text-xs sm:text-sm outline-none" /></div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><label for="profileCityInput" class="block text-[11px] font-semibold uppercase tracking-wide themed-faint mb-1">Ville</label><input id="profileCityInput" type="text" maxlength="40" class="themed-input w-full rounded-xl border px-3 py-2 text-xs sm:text-sm outline-none" /></div>
+              <div><label for="profileIntentionSelect" class="block text-[11px] font-semibold uppercase tracking-wide themed-faint mb-1">Intention</label><select id="profileIntentionSelect" class="themed-input w-full rounded-xl border px-3 py-2 text-xs sm:text-sm font-medium outline-none cursor-pointer"><option value="Relation sérieuse">Relation sérieuse</option><option value="Rencontre & sorties">Rencontre &amp; sorties</option><option value="Discussion & amitié">Discussion &amp; amitié</option></select></div>
+            </div>
+            <div><label for="profileBioInput" class="block text-[11px] font-semibold uppercase tracking-wide themed-faint mb-1">Présentation / Bio</label><textarea id="profileBioInput" rows="3" maxlength="240" class="themed-input w-full rounded-xl border px-3 py-2 text-xs sm:text-sm outline-none"></textarea></div>
+            <button type="submit" class="themed-accent-btn w-full rounded-xl py-2.5 text-xs sm:text-sm font-semibold cursor-pointer">Enregistrer mon profil</button>
+          </form>
+          <p id="profileSaveFeedback" aria-live="polite" class="text-xs font-medium status-success-text min-h-[1rem]"></p>
+        </div>
+
+        <div class="themed-surface rounded-3xl border p-5 sm:p-6 space-y-4">
+          <h2 class="text-lg font-bold">Ma part estimée (25 %)</h2>
+          <p class="text-xs sm:text-sm themed-muted leading-relaxed">Aperçu indicatif calculé à partir du simulateur financier de l'onglet <strong>Paiements &amp; 25 %</strong>.</p>
+          <div class="rounded-2xl border p-4 space-y-1 callout-success">
+            <div class="text-xs font-semibold">Estimation mensuelle personnelle</div>
+            <div id="memberEstimatedShare" class="text-2xl font-bold">1,30 €</div>
+            <p id="memberShareExplanation" class="text-xs opacity-90 leading-relaxed">Basé sur 25 % d'un bénéfice net positif réparti sur le volume d'abonnés simulé.</p>
+          </div>
+          <div class="themed-subtle rounded-2xl border p-4 space-y-2 text-xs">
+            <div class="flex justify-between gap-2"><span class="themed-muted">Cagnotte 25 % simulée :</span><strong id="accountPool25Ref">130,00 €</strong></div>
+            <div class="flex justify-between gap-2"><span class="themed-muted">Abonnés payants simulés :</span><strong id="accountPayingRef">100</strong></div>
+            <div class="flex justify-between gap-2 flex-wrap"><span class="themed-muted">RIB de réception :</span><span class="font-mono font-semibold break-all">FR7628233000015947809936985</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="panel-payments" role="tabpanel" aria-labelledby="tab-payments" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="themed-surface rounded-3xl border p-5 sm:p-6 space-y-5">
+          <div class="space-y-1">
+            <div class="flex items-center justify-between gap-2"><h2 class="text-lg font-bold">Moyens de paiement (France)</h2><span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full themed-subtle border themed-muted">DSP2 / Opérateurs</span></div>
+            <p class="text-xs sm:text-sm themed-muted leading-relaxed">Sélectionnez le canal utilisé pour simuler l'impact des frais d'intermédiation sur le bénéfice net et la cagnotte de 25 %.</p>
+          </div>
+          <div><label for="paymentMethodSelect" class="block text-[11px] font-semibold uppercase tracking-wide themed-faint mb-1.5">Moyen de paiement simulé</label><select id="paymentMethodSelect" class="themed-input w-full rounded-xl border px-3 py-2.5 text-xs sm:text-sm font-medium outline-none cursor-pointer"></select></div>
+          <div class="themed-subtle rounded-2xl border p-4 space-y-2 text-xs">
+            <div class="flex items-center justify-between gap-2"><span class="themed-muted">Frais estimés du canal :</span><strong id="paymentMethodFeeRateLabel">15,0 %</strong></div>
+            <p id="paymentMethodNote" class="themed-muted leading-relaxed">Facturation directe sur facture mobile Orange.</p>
+          </div>
+          <div class="rounded-2xl border p-4 space-y-2.5" style="border-color: var(--border-color);">
+            <div class="flex items-center justify-between gap-2"><span class="text-xs font-bold uppercase tracking-wide themed-faint">IBAN / RIB de réception</span><span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-100 text-sky-950">Zone SEPA</span></div>
+            <div class="themed-subtle rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2">
+              <code id="ribValueText" class="text-xs font-mono font-bold break-all">FR7628233000015947809936985</code>
+              <button type="button" id="copyRibBtn" class="themed-accent-btn rounded-lg px-3 py-1.5 text-xs font-semibold shrink-0 cursor-pointer">Copier</button>
+            </div>
+            <p id="copyRibFeedback" aria-live="polite" class="text-xs font-medium status-success-text min-h-[1rem]"></p>
+            <p class="text-[11px] themed-faint leading-relaxed">Mode démonstration locale : aucun prélèvement réel n'est déclenché. En production, les flux doivent passer par un PSP agréé (ACPR / DSP2).</p>
+          </div>
+        </div>
+        <div class="lg:col-span-2 themed-surface rounded-3xl border p-5 sm:p-6 space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div><h2 class="text-lg sm:text-xl font-bold">Simulateur financier &amp; Partage des 25 %</h2><p class="text-xs sm:text-sm themed-muted">Ajustez le nombre d'abonnés payants, le tarif mensuel et les charges.</p></div>
+            <span class="text-xs font-semibold px-3 py-1 rounded-full bg-amber-100 text-amber-950 self-start">Formule : 25 % du bénéfice net &gt; 0</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div><label for="simPayingSubscribers" class="block text-[11px] font-semibold uppercase tracking-wide themed-faint mb-1">Abonnés payants</label><input id="simPayingSubscribers" type="number" min="0" max="1000000" step="10" value="100" class="themed-input w-full rounded-xl border px-3 py-2 text-sm font-semibold outline-none" /></div>
+            <div><label for="simMonthlyPrice" class="block text-[11px] font-semibold uppercase tracking-wide themed-faint mb-1">Tarif mensuel (€)</label><input id="simMonthlyPrice" type="number" min="0" max="500" step="1" value="10" class="themed-input w-full rounded-xl border px-3 py-2 text-sm font-semibold outline-none" /></div>
+            <div><label for="simOperatingExpenses" class="block text-[11px] font-semibold uppercase tracking-wide themed-faint mb-1">Charges fixes (€)</label><input id="simOperatingExpenses" type="number" min="0" max="1000000" step="10" value="330" class="themed-input w-full rounded-xl border px-3 py-2 text-sm font-semibold outline-none" /></div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div class="themed-subtle rounded-2xl border p-4 space-y-1"><div class="text-xs themed-muted">Chiffre d'affaires brut</div><div id="simGrossRevenue" class="text-xl font-bold">1 000,00 €</div><div class="text-[11px] themed-faint">Abonnés × tarif mensuel</div></div>
+            <div class="themed-subtle rounded-2xl border p-4 space-y-1"><div class="text-xs themed-muted">Frais de paiement estimés</div><div id="simPaymentFees" class="text-xl font-bold">150,00 €</div><div id="simPaymentFeesDetail" class="text-[11px] themed-faint">Basé sur 15,0 % (Orange)</div></div>
+            <div class="themed-subtle rounded-2xl border p-4 space-y-1"><div class="text-xs themed-muted">Total charges + frais</div><div id="simTotalCosts" class="text-xl font-bold">480,00 €</div><div class="text-[11px] themed-faint">Charges fixes + frais canal</div></div>
+            <div class="themed-subtle rounded-2xl border p-4 space-y-1"><div class="text-xs themed-muted">Bénéfice net mensuel</div><div id="simNetProfit" class="text-xl font-bold status-success-text">520,00 €</div><div class="text-[11px] themed-faint">CA brut − charges totales</div></div>
+            <div class="rounded-2xl border p-4 space-y-1 callout-success"><div class="text-xs font-semibold">Cagnotte 25 % reversée</div><div id="simPool25" class="text-xl font-bold">130,00 €</div><div class="text-[11px] opacity-90">0,00 € si bénéfice net ≤ 0</div></div>
+            <div class="rounded-2xl border p-4 space-y-1" style="background-color: var(--accent-soft); border-color: var(--border-color);"><div class="text-xs font-semibold" style="color: var(--accent);">Part estimée / abonné</div><div id="simPerSubscriber" class="text-xl font-bold" style="color: var(--accent);">1,30 €</div><div class="text-[11px] themed-muted">Cagnotte 25 % ÷ abonnés payants</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-6">
+    <div class="themed-surface rounded-2xl border px-5 py-4 text-xs themed-muted flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <span><strong style="color: var(--text-primary);">Attirances</strong> — Application PWA installable &amp; hors-ligne.</span>
+      <div class="flex flex-wrap items-center gap-3">
+        <button type="button" id="footerManageRgpdBtn" class="underline font-semibold cursor-pointer" style="color: var(--accent);">Gérer mes préférences RGPD</button>
+        <span id="footerRgpdSummary" class="text-[11px] font-medium"></span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const STORAGE_KEY = "attirances_app_state_v1";
+    const THEME_META_COLORS = { "warm-light": "#d95d43", "elegant-dark": "#141113", "soft-rose": "#c94b72" };
+    const PAYMENT_METHODS = {
+      carrier_orange: { label: "Facture opérateur • Orange (Internet+ / DCB)", shortLabel: "Facture opérateur • Orange", feeRate: 0.15, note: "Facturation directe sur facture mobile Orange (encadrée en France, plafond légal par transaction)." },
+      carrier_free: { label: "Facture opérateur • Free Mobile", shortLabel: "Facture opérateur • Free", feeRate: 0.15, note: "Prélèvement via facture Free Mobile (selon éligibilité ligne et plafond opérateur)." },
+      carrier_sfr: { label: "Facture opérateur • SFR", shortLabel: "Facture opérateur • SFR", feeRate: 0.15, note: "Paiement sur facture SFR (soumis aux plafonds légaux des opérateurs français)." },
+      card: { label: "Carte bancaire (CB / Visa / Mastercard)", shortLabel: "Carte bancaire (CB)", feeRate: 0.018, note: "Paiement par carte avec authentification forte DSP2 (3D Secure)." },
+      apple_google_pay: { label: "Apple Pay / Google Pay", shortLabel: "Apple / Google Pay", feeRate: 0.02, note: "Portefeuille mobile tokenisé avec validation biométrique." },
+      paypal: { label: "PayPal", shortLabel: "PayPal", feeRate: 0.029, note: "Paiement récurrent via compte PayPal." },
+      sepa: { label: "Prélèvement / Virement SEPA", shortLabel: "Prélèvement SEPA", feeRate: 0.008, note: "Mandat SEPA ou virement vers l'IBAN dédié (frais réduits pour maximiser le bénéfice net)." }
+    };
+    const SENSITIVE_PATTERNS = [/\bhttps?:\/\/\S+/i, /\bwww\.\S+/i, /\b[a-z0-9-]+\.(com|fr|net|org|io|xyz|me)\b/i, /\b(arnaque|scam|crypto|bitcoin|whatsapp|telegram|onlyfans|escort|insulte|harc[eè]lement|virement\s+urgent)\b/i];
+    const DEFAULT_STATE = {
+      theme: "warm-light", activeTab: "discover", subscribers: 1250, threshold: 100000, isLoggedIn: true, isSubscriber: true, currentUser: "Camille", paymentMethod: "carrier_orange",
+      rgpdConsent: { choice: null, bannerDismissed: false, updatedAt: null },
+      registration: { completed: false, email: "", acceptedTerms: false, optCommunityUpdates: false, optAnalytics: false, updatedAt: null },
+      profile: { name: "Camille", age: 29, city: "Lyon", intention: "Relation sérieuse", bio: "Amoureuse de balades urbaines, de cafés chaleureux et d'échanges sincères." },
+      profiles: [
+        { id: "p-1", name: "Camille", age: 29, city: "Lyon", intention: "Relation sérieuse", online: true, bio: "Amoureuse de balades urbaines, de cafés chaleureux et d'échanges sincères." },
+        { id: "p-2", name: "Lucas", age: 31, city: "Lyon", intention: "Relation sérieuse", online: true, bio: "Photographe amateur, amateur de vélo sur les quais et de cuisine maison." },
+        { id: "p-3", name: "Nadia", age: 27, city: "Paris", intention: "Rencontre & sorties", online: true, bio: "Toujours partante pour une expo, un café librairie ou un concert acoustique." },
+        { id: "p-4", name: "Théo", age: 34, city: "Bordeaux", intention: "Discussion & amitié", online: false, bio: "Curieux de voyages à vélo, de cinéma indépendant et de belles discussions." },
+        { id: "p-5", name: "Sarah", age: 30, city: "Nantes", intention: "Relation sérieuse", online: true, bio: "Architecte d'intérieur, passionnée par les brocantes et les promenades en bord de Loire." },
+        { id: "p-6", name: "Julien", age: 33, city: "Toulouse", intention: "Rencontre & sorties", online: false, bio: "Fan de randonnée pyrénéenne, de jazz et de terrasses conviviales." }
+      ],
+      photos: [
+        { id: "photo-1", author: "Lucas", caption: "Lumière dorée sur les quais du Rhône en fin d'après-midi.", tag: "Lyon • Balade", likes: 18, likedByMe: false, gradient: "from-amber-400 via-orange-300 to-rose-300", imageUrl: "" },
+        { id: "photo-2", author: "Nadia", caption: "Pause espresso et lecture avant l'ouverture de l'expo.", tag: "Paris • Café", likes: 24, likedByMe: true, gradient: "from-rose-400 via-pink-300 to-amber-200", imageUrl: "" },
+        { id: "photo-3", author: "Sarah", caption: "Ciel clair au-dessus de l'île de Nantes après la pluie.", tag: "Nantes • Bord de Loire", likes: 14, likedByMe: false, gradient: "from-emerald-400 via-teal-300 to-sky-200", imageUrl: "" }
+      ],
+      groupMessages: [
+        { id: "grp-1", author: "Nadia", text: "Bienvenue sur le groupe public ! Qui prépare une sortie photo ou café ce week-end ?", time: "10:15" },
+        { id: "grp-2", author: "Lucas", text: "Très belle initiative d'ouvrir le groupe et la galerie dès le départ, ça rend l'espace vivant.", time: "10:28" }
+      ],
+      directMessages: {
+        Lucas: [{ sender: "Lucas", text: "Salut Camille ! J'ai vu que tu aimais aussi les balades urbaines à Lyon.", time: "11:05" }, { sender: "Camille", text: "Oui tout à fait ! Tu fais souvent de la photo du côté de Confluence ?", time: "11:12" }],
+        Nadia: [{ sender: "Nadia", text: "Coucou ! Si tu passes sur Paris un de ces jours, fais-moi signe pour un café.", time: "Hier" }]
+      },
+      reports: [{ id: "rep-init-1", target: "Système automatique", reason: "Filtre anti-liens externes et contenus sensibles activé", time: "Démarrage" }],
+      blockedUsers: [], filters: { search: "", city: "", intention: "Toutes", onlineOnly: false }, selectedRecipient: "Lucas",
+      sim: { payingSubscribers: 100, monthlyPrice: 10, operatingExpenses: 330 }
+    };
+
+    function cloneValue(obj) { return typeof structuredClone === "function" ? structuredClone(obj) : JSON.parse(JSON.stringify(obj)); }
+    function escapeHtml(value) { return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
+    let storageAvailable = true; let deferredInstallPrompt = null;
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return cloneValue(DEFAULT_STATE);
+        const parsed = JSON.parse(raw);
+        return {
+          ...cloneValue(DEFAULT_STATE), ...parsed,
+          rgpdConsent: { ...cloneValue(DEFAULT_STATE.rgpdConsent), ...(parsed.rgpdConsent || {}) },
+          registration: { ...cloneValue(DEFAULT_STATE.registration), ...(parsed.registration || {}) },
+          profile: { ...cloneValue(DEFAULT_STATE.profile), ...(parsed.profile || {}) },
+          filters: { ...cloneValue(DEFAULT_STATE.filters), ...(parsed.filters || {}) },
+          sim: { ...cloneValue(DEFAULT_STATE.sim), ...(parsed.sim || {}) },
+          directMessages: { ...cloneValue(DEFAULT_STATE.directMessages), ...(parsed.directMessages || {}) }
+        };
+      } catch { storageAvailable = false; return cloneValue(DEFAULT_STATE); }
+    }
+    let state = loadState();
+    function updatePersistenceBadge() {
+      const badge = document.getElementById("bannerPersistenceBadge");
+      if (!badge) return;
+      badge.textContent = storageAvailable ? "Sauvegarde locale active" : "Mémoire temporaire (quota ou stockage bloqué)";
+      badge.className = storageAvailable ? "px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-900" : "px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-950";
+    }
+    function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); storageAvailable = true; } catch { storageAvailable = false; } updatePersistenceBadge(); }
+    function resetPrototypeState() { try { localStorage.removeItem(STORAGE_KEY); } catch {} state = cloneValue(DEFAULT_STATE); saveState(); renderAll(); showGlobalNotice("Données locales effacées et application réinitialisée."); }
+    function formatNumber(num) { return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(Number(num) || 0); }
+    function formatEuro(num) { return new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(num) || 0); }
+    function containsSensitiveContent(text) { const normalized = String(text || "").trim(); return normalized ? SENSITIVE_PATTERNS.some((p) => p.test(normalized)) : false; }
+    function getCurrentTimeLabel() { const now = new Date(); return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`; }
+    function showGlobalNotice(message) { const box = document.getElementById("globalNoticeBox"); const textEl = document.getElementById("globalNoticeText"); if (!box || !textEl) return; textEl.textContent = message; box.classList.remove("hidden"); }
+    function applyTheme(theme) {
+      const allowed = ["warm-light", "elegant-dark", "soft-rose"];
+      const safeTheme = allowed.includes(theme) ? theme : "warm-light";
+      document.body.setAttribute("data-theme", safeTheme);
+      const selector = document.getElementById("themeSelector");
+      if (selector && selector.value !== safeTheme) selector.value = safeTheme;
+      const metaTheme = document.getElementById("metaThemeColor");
+      if (metaTheme) metaTheme.setAttribute("content", THEME_META_COLORS[safeTheme]);
+    }
+    function setActiveTab(tabName) {
+      const validTabs = ["discover", "photos", "group", "messages", "account", "payments"];
+      const safeTab = validTabs.includes(tabName) ? tabName : "discover";
+      state.activeTab = safeTab;
+      document.querySelectorAll("[data-tab]").forEach((btn) => btn.setAttribute("aria-selected", btn.dataset.tab === safeTab ? "true" : "false"));
+      document.querySelectorAll(".tab-panel").forEach((panel) => panel.classList.toggle("hidden", panel.id.replace("panel-", "") !== safeTab));
+      saveState();
+    }
+    function updateNetworkStatus() {
+      const pill = document.getElementById("networkStatusPill");
+      if (!pill) return;
+      pill.textContent = navigator.onLine ? "En ligne" : "Hors ligne (cache actif)";
+      pill.className = navigator.onLine ? "text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900" : "text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-950";
+    }
+    function compressImageToDataUrl(file, maxWidth = 720, quality = 0.72) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("Lecture impossible"));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error("Image invalide"));
+          img.onload = () => {
+            const scale = Math.min(1, maxWidth / img.width);
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL("image/jpeg", quality));
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+    function renderRgpdControls() {
+      const banner = document.getElementById("rgpdBanner"); const statusEl = document.getElementById("rgpdBannerChoiceStatus"); const footerSummaryEl = document.getElementById("footerRgpdSummary");
+      const choice = state.rgpdConsent.choice;
+      const choiceLabel = choice === "accepted" ? "Traceurs non essentiels : Acceptés" : choice === "refused" ? "Traceurs non essentiels : Refusés" : "Traceurs non essentiels : Inactifs par défaut";
+      if (statusEl) statusEl.textContent = state.rgpdConsent.updatedAt ? `${choiceLabel} (${state.rgpdConsent.updatedAt})` : choiceLabel;
+      if (footerSummaryEl) footerSummaryEl.textContent = `[${choiceLabel}]`;
+      if (banner) banner.classList.toggle("hidden", Boolean(state.rgpdConsent.bannerDismissed));
+    }
+    function renderThresholdSection() {
+      const count = Math.max(0, Number(state.subscribers) || 0); const threshold = Math.max(1, Number(state.threshold) || 100000);
+      const ratio = Math.min(100, (count / threshold) * 100); const reached = count >= threshold;
+      const countDisplay = document.getElementById("subscriberCountDisplay"); const percentLabel = document.getElementById("subscriberPercentLabel");
+      const progressBar = document.getElementById("subscriberProgressBar"); const progressContainer = document.getElementById("subscriberProgressContainer");
+      const slider = document.getElementById("subscriberSlider"); const badge = document.getElementById("thresholdStatusBadge"); const explanation = document.getElementById("thresholdExplanation");
+      if (countDisplay) countDisplay.textContent = formatNumber(count);
+      if (percentLabel) percentLabel.textContent = `${ratio.toFixed(2).replace(".", ",")} %`;
+      if (progressBar) progressBar.style.width = `${ratio}%`;
+      if (progressContainer) progressContainer.setAttribute("aria-valuenow", String(Math.min(count, threshold)));
+      if (slider && document.activeElement !== slider) slider.value = String(count);
+      if (badge) {
+        badge.textContent = reached ? "Seuil atteint • Abonnement 10 €/mois requis pour la messagerie" : "Sous le seuil • Photos, Groupe & Messagerie ouverts";
+        badge.className = reached ? "text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900" : "text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-950";
+      }
+      if (explanation) explanation.textContent = reached ? "Le cap des 100 000 abonnés est atteint : la galerie photos et le groupe public restent ouverts, et l'abonnement de 10 €/mois débloque la messagerie privée et l'éligibilité aux 25 %." : "La galerie photos et le groupe public sont ouverts dès maintenant. Sous 100 000 abonnés, la messagerie est offerte ; au-delà, l'abonnement de référence de 10 €/mois s'applique pleinement.";
+    }
+    function renderDiscoverTab() {
+      const searchInput = document.getElementById("filterSearch"); const cityInput = document.getElementById("filterCity");
+      const intentionSelect = document.getElementById("filterIntention"); const onlineOnlyInput = document.getElementById("filterOnlineOnly");
+      if (searchInput && document.activeElement !== searchInput) searchInput.value = state.filters.search;
+      if (cityInput && document.activeElement !== cityInput) cityInput.value = state.filters.city;
+      if (intentionSelect && document.activeElement !== intentionSelect) intentionSelect.value = state.filters.intention;
+      if (onlineOnlyInput && document.activeElement !== onlineOnlyInput) onlineOnlyInput.checked = Boolean(state.filters.onlineOnly);
+      const q = state.filters.search.trim().toLowerCase(); const cityQ = state.filters.city.trim().toLowerCase();
+      const intentionQ = state.filters.intention; const onlineOnly = Boolean(state.filters.onlineOnly);
+      const filtered = state.profiles.filter((p) => (!q || `${p.name} ${p.bio} ${p.city} ${p.intention}`.toLowerCase().includes(q)) && (!cityQ || p.city.toLowerCase().includes(cityQ)) && (intentionQ === "Toutes" || p.intention === intentionQ) && (!onlineOnly || p.online));
+      const countEl = document.getElementById("discoverResultsCount");
+      if (countEl) countEl.textContent = `${filtered.length} profil${filtered.length > 1 ? "s" : ""} affiché${filtered.length > 1 ? "s" : ""}`;
+      const grid = document.getElementById("profilesGrid");
+      if (grid) {
+        if (filtered.length === 0) {
+          grid.innerHTML = `<div class="md:col-span-2 themed-surface rounded-3xl border p-6 text-center space-y-2"><p class="font-bold text-sm">Aucun profil ne correspond à vos critères actuels.</p><p class="text-xs themed-muted">Essayez d'élargir votre recherche ou de réinitialiser les filtres.</p></div>`;
+        } else {
+          grid.innerHTML = filtered.map((p) => {
+            const isOwn = p.id === "p-1"; const isBlocked = state.blockedUsers.includes(p.name);
+            const onlineBadge = p.online ? `<span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900">● En ligne</span>` : `<span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full themed-subtle border themed-muted">○ Hors ligne</span>`;
+            const actionButtons = isOwn ? `<span class="text-[11px] font-semibold px-2.5 py-1 rounded-xl themed-subtle border themed-muted">Mon profil</span>` : `<button type="button" data-action="dm" data-name="${escapeHtml(p.name)}" class="discover-action-btn themed-accent-btn rounded-xl px-3 py-1.5 text-xs font-semibold cursor-pointer">Message</button><button type="button" data-action="block" data-name="${escapeHtml(p.name)}" class="discover-action-btn themed-surface rounded-xl border px-3 py-1.5 text-xs font-semibold cursor-pointer">${isBlocked ? "Débloquer" : "Bloquer"}</button><button type="button" data-action="prefill-report" data-name="${escapeHtml(p.name)}" class="discover-action-btn themed-subtle rounded-xl border px-3 py-1.5 text-xs font-semibold themed-muted cursor-pointer">Signaler</button>`;
+            return `<article class="themed-surface rounded-3xl border p-5 flex flex-col justify-between gap-4"><div class="space-y-2.5"><div class="flex items-start justify-between gap-2"><div><h3 class="text-base sm:text-lg font-bold">${escapeHtml(p.name)}, ${escapeHtml(p.age)} ans</h3><p class="text-xs themed-muted">${escapeHtml(p.city)} • ${escapeHtml(p.intention)}</p></div>${onlineBadge}</div><p class="text-xs sm:text-sm themed-muted leading-relaxed">${escapeHtml(p.bio)}</p>${isBlocked ? `<div class="text-[11px] font-semibold status-warning-text">Membre bloqué — messages masqués.</div>` : ""}</div><div class="flex flex-wrap items-center gap-2 pt-2 border-t" style="border-color: var(--border-color);">${actionButtons}</div></article>`;
+          }).join("");
+          grid.querySelectorAll(".discover-action-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const { action, name } = btn.dataset; if (!name) return;
+              if (action === "dm") { state.selectedRecipient = name; saveState(); renderMessagesTab(); setActiveTab("messages"); }
+              else if (action === "block") {
+                if (state.blockedUsers.includes(name)) { state.blockedUsers = state.blockedUsers.filter((u) => u !== name); showGlobalNotice(`${name} a été débloqué.`); }
+                else { state.blockedUsers.push(name); state.reports.unshift({ id: `rep-blk-${Date.now()}`, target: name, reason: "Membre bloqué par l'utilisateur", time: getCurrentTimeLabel() }); showGlobalNotice(`${name} a été bloqué.`); }
+                saveState(); renderDiscoverTab(); renderGroupTab(); renderMessagesTab();
+              } else if (action === "prefill-report") { const select = document.getElementById("reportTargetSelect"); if (select) { select.value = name; select.focus(); } }
+            });
+          });
+        }
+      }
+      const reportSelect = document.getElementById("reportTargetSelect");
+      if (reportSelect) {
+        const prev = reportSelect.value; const targets = state.profiles.filter((p) => p.id !== "p-1").map((p) => p.name);
+        reportSelect.innerHTML = targets.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("");
+        if (targets.includes(prev)) reportSelect.value = prev;
+      }
+      const blockedBadge = document.getElementById("blockedCountBadge"); const blockedList = document.getElementById("blockedUsersList");
+      if (blockedBadge) blockedBadge.textContent = String(state.blockedUsers.length);
+      if (blockedList) {
+        blockedList.innerHTML = state.blockedUsers.length === 0 ? `<p class="themed-muted">Aucun membre bloqué pour le moment.</p>` : state.blockedUsers.map((name) => `<div class="themed-subtle rounded-xl border px-3 py-2 flex items-center justify-between gap-2"><span class="font-semibold">${escapeHtml(name)}</span><button type="button" data-unblock="${escapeHtml(name)}" class="unblock-user-btn underline font-semibold cursor-pointer" style="color: var(--accent);">Débloquer</button></div>`).join("");
+        blockedList.querySelectorAll(".unblock-user-btn").forEach((btn) => btn.addEventListener("click", () => { state.blockedUsers = state.blockedUsers.filter((u) => u !== btn.dataset.unblock); saveState(); renderDiscoverTab(); renderGroupTab(); renderMessagesTab(); }));
+      }
+      const logList = document.getElementById("moderationLogList");
+      if (logList) logList.innerHTML = state.reports.map((rep) => `<div class="themed-subtle rounded-xl border p-3 text-xs space-y-1"><div class="flex items-center justify-between gap-2"><strong class="truncate">${escapeHtml(rep.target)}</strong><span class="themed-faint shrink-0">${escapeHtml(rep.time)}</span></div><p class="themed-muted">${escapeHtml(rep.reason)}</p></div>`).join("");
+    }
+    function renderPhotosTab() {
+      const grid = document.getElementById("photosGrid"); if (!grid) return;
+      const visiblePhotos = state.photos.filter((ph) => !state.blockedUsers.includes(ph.author));
+      if (visiblePhotos.length === 0) { grid.innerHTML = `<p class="md:col-span-3 text-xs themed-muted">Aucune photo à afficher pour le moment.</p>`; return; }
+      grid.innerHTML = visiblePhotos.map((ph) => {
+        const hasRealImage = typeof ph.imageUrl === "string" && ph.imageUrl.startsWith("data:image/");
+        const mediaHeader = hasRealImage
+          ? `<div class="relative h-48 overflow-hidden bg-black/10"><img src="${escapeHtml(ph.imageUrl)}" alt="${escapeHtml(ph.caption)}" class="w-full h-full object-cover" /><span class="absolute top-3 left-3 text-[11px] font-bold px-2.5 py-1 rounded-full bg-white/90 text-slate-900 backdrop-blur-sm">${escapeHtml(ph.tag)}</span><span class="absolute bottom-3 right-3 text-xs font-bold px-2.5 py-1 rounded-full bg-white/90 text-slate-900 backdrop-blur-sm">Par ${escapeHtml(ph.author)}</span></div>`
+          : `<div class="h-48 bg-gradient-to-br ${escapeHtml(ph.gradient)} p-4 flex flex-col justify-between text-slate-900"><span class="self-start text-[11px] font-bold px-2.5 py-1 rounded-full bg-white/85 backdrop-blur-sm">${escapeHtml(ph.tag)}</span><span class="self-end text-xs font-bold px-2.5 py-1 rounded-full bg-white/85 backdrop-blur-sm">Par ${escapeHtml(ph.author)}</span></div>`;
+        return `<article class="themed-subtle rounded-3xl border overflow-hidden flex flex-col justify-between">${mediaHeader}<div class="p-4 space-y-3 flex-1 flex flex-col justify-between"><p class="text-xs sm:text-sm leading-relaxed">${escapeHtml(ph.caption)}</p><div class="flex items-center justify-between gap-2 pt-2 border-t" style="border-color: var(--border-color);"><button type="button" data-like-photo="${escapeHtml(ph.id)}" aria-pressed="${ph.likedByMe ? "true" : "false"}" class="like-photo-btn rounded-xl border px-3 py-1.5 text-xs font-semibold cursor-pointer ${ph.likedByMe ? "themed-accent-btn border-transparent" : "themed-surface"}">♥ ${escapeHtml(ph.likes)}</button><button type="button" data-report-photo="${escapeHtml(ph.author)}" class="report-photo-btn text-xs font-semibold themed-muted hover:underline cursor-pointer">Signaler</button></div></div></article>`;
+      }).join("");
+      grid.querySelectorAll(".like-photo-btn").forEach((btn) => btn.addEventListener("click", () => { const target = state.photos.find((p) => p.id === btn.dataset.likePhoto); if (!target) return; target.likedByMe = !target.likedByMe; target.likes = Math.max(0, target.likes + (target.likedByMe ? 1 : -1)); saveState(); renderPhotosTab(); }));
+      grid.querySelectorAll(".report-photo-btn").forEach((btn) => btn.addEventListener("click", () => { const author = btn.dataset.reportPhoto; state.reports.unshift({ id: `rep-ph-${Date.now()}`, target: `Photo de ${author}`, reason: "Signalement utilisateur depuis la galerie", time: getCurrentTimeLabel() }); saveState(); renderDiscoverTab(); const fb = document.getElementById("photoFeedback"); if (fb) { fb.textContent = `Signalement enregistré pour la photo de ${author}.`; fb.className = "text-xs font-medium status-success-text min-h-[1rem]"; } }));
+    }
+    function renderGroupTab() {
+      const list = document.getElementById("groupMessagesList"); if (!list) return;
+      const visibleMessages = state.groupMessages.filter((msg) => !state.blockedUsers.includes(msg.author));
+      if (visibleMessages.length === 0) { list.innerHTML = `<p class="text-xs themed-muted">Aucun message public visible pour le moment.</p>`; return; }
+      list.innerHTML = visibleMessages.map((msg) => {
+        const isMe = msg.author === state.profile.name || msg.author === "Visiteur";
+        return `<div class="themed-surface rounded-2xl border p-3.5 space-y-1"><div class="flex items-center justify-between gap-2 text-xs"><strong style="${isMe ? "color: var(--accent);" : ""}">${escapeHtml(msg.author)}</strong><span class="themed-faint">${escapeHtml(msg.time)}</span></div><p class="text-xs sm:text-sm leading-relaxed">${escapeHtml(msg.text)}</p></div>`;
+      }).join("");
+      list.scrollTop = list.scrollHeight;
+    }
+    function renderMessagesTab() {
+      const conversationsList = document.getElementById("conversationsList"); const threadEl = document.getElementById("directMessagesThread");
+      const headerTitle = document.getElementById("chatHeaderTitle"); const subtitle = document.getElementById("chatRuleSubtitle");
+      const accessBadge = document.getElementById("chatAccessBadge"); const dmInput = document.getElementById("directMessageInput"); const dmBtn = document.getElementById("sendDirectMessageBtn");
+      const contacts = state.profiles.filter((p) => p.id !== "p-1");
+      if (!contacts.some((c) => c.name === state.selectedRecipient) && contacts.length > 0) state.selectedRecipient = contacts[0].name;
+      const recipient = state.selectedRecipient; const isBlocked = state.blockedUsers.includes(recipient);
+      const thresholdReached = Number(state.subscribers) >= Number(state.threshold);
+      const canSend = state.isLoggedIn && !isBlocked && (!thresholdReached || state.isSubscriber);
+      if (conversationsList) {
+        conversationsList.innerHTML = contacts.map((c) => {
+          const active = c.name === recipient; const blocked = state.blockedUsers.includes(c.name);
+          const msgs = state.directMessages[c.name] || []; const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1].text : "Démarrer la discussion";
+          return `<button type="button" data-recipient="${escapeHtml(c.name)}" class="conversation-select-btn w-full text-left rounded-2xl border p-3 transition cursor-pointer ${active ? "themed-subtle" : "themed-surface"}" style="${active ? "border-color: var(--accent);" : ""}"><div class="flex items-center justify-between gap-2"><strong class="text-xs sm:text-sm">${escapeHtml(c.name)}</strong><span class="text-[11px] font-semibold ${blocked ? "status-warning-text" : (c.online ? "status-success-text" : "themed-faint")}">${blocked ? "Bloqué" : (c.online ? "● En ligne" : "○ Hors ligne")}</span></div><p class="text-xs themed-muted truncate mt-0.5">${escapeHtml(lastMsg)}</p></button>`;
+        }).join("");
+        conversationsList.querySelectorAll(".conversation-select-btn").forEach((btn) => btn.addEventListener("click", () => { state.selectedRecipient = btn.dataset.recipient; const fb = document.getElementById("directMessageFeedback"); if (fb) fb.textContent = ""; saveState(); renderMessagesTab(); }));
+      }
+      if (headerTitle) headerTitle.textContent = `Discussion avec ${recipient}`;
+      if (subtitle && accessBadge) {
+        if (!state.isLoggedIn) { subtitle.textContent = "Session déconnectée : reconnectez-vous dans Mon Compte pour envoyer un message."; accessBadge.textContent = "Session requise"; accessBadge.className = "text-xs font-semibold px-3 py-1 rounded-full bg-amber-100 text-amber-950"; }
+        else if (isBlocked) { subtitle.textContent = `${recipient} est dans votre liste de membres bloqués.`; accessBadge.textContent = "Membre bloqué"; accessBadge.className = "text-xs font-semibold px-3 py-1 rounded-full bg-rose-100 text-rose-900"; }
+        else if (thresholdReached && !state.isSubscriber) { subtitle.textContent = `Seuil de 100 000 atteint : abonnement (${formatNumber(state.sim.monthlyPrice)} €/mois) requis.`; accessBadge.textContent = "Abonnement requis"; accessBadge.className = "text-xs font-semibold px-3 py-1 rounded-full bg-amber-100 text-amber-950"; }
+        else if (thresholdReached) { subtitle.textContent = "Abonnement actif • Messagerie débloquée et filtrée"; accessBadge.textContent = "Accès abonné actif"; accessBadge.className = "text-xs font-semibold px-3 py-1 rounded-full bg-emerald-100 text-emerald-900"; }
+        else { subtitle.textContent = "Messagerie offerte sous 100 000 abonnés • Filtrage de sécurité actif"; accessBadge.textContent = "Accès actif"; accessBadge.className = "text-xs font-semibold px-3 py-1 rounded-full bg-emerald-100 text-emerald-900"; }
+      }
+      if (dmInput) dmInput.disabled = !canSend; if (dmBtn) dmBtn.disabled = !canSend;
+      if (threadEl) {
+        const messages = state.directMessages[recipient] || [];
+        if (isBlocked) threadEl.innerHTML = `<p class="text-xs status-warning-text">Conversation masquée car vous avez bloqué ${escapeHtml(recipient)}.</p>`;
+        else if (messages.length === 0) threadEl.innerHTML = `<p class="text-xs themed-muted">Aucun message échangé avec ${escapeHtml(recipient)} pour l'instant.</p>`;
+        else {
+          threadEl.innerHTML = messages.map((m) => {
+            const isMine = m.sender === state.profile.name || m.sender === "Camille" || m.sender === "Moi";
+            return `<div class="flex ${isMine ? "justify-end" : "justify-start"}"><div class="max-w-[82%] rounded-2xl border px-3.5 py-2.5 space-y-1 ${isMine ? "themed-accent-btn border-transparent" : "themed-surface"}"><div class="flex items-center justify-between gap-3 text-[11px] opacity-85"><strong>${escapeHtml(m.sender)}</strong><span>${escapeHtml(m.time)}</span></div><p class="text-xs sm:text-sm leading-relaxed">${escapeHtml(m.text)}</p></div></div>`;
+          }).join("");
+          threadEl.scrollTop = threadEl.scrollHeight;
+        }
+      }
+    }
+    function renderAccountTab() {
+      const methodInfo = PAYMENT_METHODS[state.paymentMethod] || PAYMENT_METHODS.carrier_orange;
+      const statusBadge = document.getElementById("accountStatusBadge"); const planAmountLabel = document.getElementById("accountPlanAmountLabel");
+      const memberNameEl = document.getElementById("accountMemberName"); const monthlyFeeEl = document.getElementById("accountMonthlyFee");
+      const paymentMethodLabelEl = document.getElementById("accountPaymentMethodLabel"); const eligibilityEl = document.getElementById("accountEligibilityText");
+      if (statusBadge) {
+        if (!state.isLoggedIn) { statusBadge.textContent = "Session déconnectée"; statusBadge.className = "rounded-full px-3 py-1 text-xs font-semibold themed-subtle border themed-muted"; }
+        else if (state.isSubscriber) { statusBadge.textContent = "Abonné actif"; statusBadge.className = "rounded-full px-3 py-1 text-xs font-semibold bg-emerald-100 text-emerald-900"; }
+        else { statusBadge.textContent = "Compte gratuit"; statusBadge.className = "rounded-full px-3 py-1 text-xs font-semibold bg-amber-100 text-amber-950"; }
+      }
+      if (planAmountLabel) planAmountLabel.textContent = `${formatNumber(state.sim.monthlyPrice)} €/mois`;
+      if (memberNameEl) memberNameEl.textContent = state.isLoggedIn ? `${state.profile.name} • ${state.profile.city}` : "Visiteur (non connecté)";
+      if (monthlyFeeEl) monthlyFeeEl.textContent = state.isSubscriber ? `${formatEuro(state.sim.monthlyPrice)} / mois` : "0,00 € / mois (gratuit)";
+      if (paymentMethodLabelEl) paymentMethodLabelEl.textContent = methodInfo.shortLabel;
+      if (eligibilityEl) { eligibilityEl.textContent = !state.isLoggedIn ? "Session requise" : state.isSubscriber ? "Éligible (abonné)" : "Non éligible (compte gratuit)"; eligibilityEl.className = !state.isLoggedIn || !state.isSubscriber ? "status-warning-text" : "status-success-text"; }
+      const regEmailInput = document.getElementById("regEmailInput"); const regTermsCheckbox = document.getElementById("regAcceptTermsCheckbox");
+      const regUpdatesCheckbox = document.getElementById("regOptCommunityUpdatesCheckbox"); const regAnalyticsCheckbox = document.getElementById("regOptAnalyticsCheckbox"); const regBadge = document.getElementById("registrationStatusBadge");
+      if (regEmailInput && document.activeElement !== regEmailInput) regEmailInput.value = state.registration.email || "";
+      if (regTermsCheckbox && document.activeElement !== regTermsCheckbox) regTermsCheckbox.checked = Boolean(state.registration.acceptedTerms);
+      if (regUpdatesCheckbox && document.activeElement !== regUpdatesCheckbox) regUpdatesCheckbox.checked = Boolean(state.registration.optCommunityUpdates);
+      if (regAnalyticsCheckbox && document.activeElement !== regAnalyticsCheckbox) regAnalyticsCheckbox.checked = Boolean(state.registration.optAnalytics);
+      if (regBadge) {
+        regBadge.textContent = state.registration.completed && state.registration.acceptedTerms ? "Inscription validée" : "À valider";
+        regBadge.className = state.registration.completed && state.registration.acceptedTerms ? "rounded-full px-3 py-1 text-xs font-semibold bg-emerald-100 text-emerald-900" : "rounded-full px-3 py-1 text-xs font-semibold themed-subtle border themed-muted";
+      }
+      const nameInput = document.getElementById("profileNameInput"); const ageInput = document.getElementById("profileAgeInput");
+      const cityInput = document.getElementById("profileCityInput"); const intentionSelect = document.getElementById("profileIntentionSelect"); const bioInput = document.getElementById("profileBioInput");
+      if (nameInput && document.activeElement !== nameInput) nameInput.value = state.profile.name;
+      if (ageInput && document.activeElement !== ageInput) ageInput.value = String(state.profile.age);
+      if (cityInput && document.activeElement !== cityInput) cityInput.value = state.profile.city;
+      if (intentionSelect && document.activeElement !== intentionSelect) intentionSelect.value = state.profile.intention;
+      if (bioInput && document.activeElement !== bioInput) bioInput.value = state.profile.bio;
+      const paying = Math.max(0, Number(state.sim.payingSubscribers) || 0); const price = Math.max(0, Number(state.sim.monthlyPrice) || 0);
+      const fixedExpenses = Math.max(0, Number(state.sim.operatingExpenses) || 0); const grossRevenue = paying * price;
+      const paymentFees = grossRevenue * methodInfo.feeRate; const netProfit = grossRevenue - (fixedExpenses + paymentFees);
+      const pool25 = netProfit > 0 ? netProfit * 0.25 : 0; const perSubscriber = paying > 0 ? pool25 / paying : 0;
+      const shareEl = document.getElementById("memberEstimatedShare"); const expEl = document.getElementById("memberShareExplanation");
+      const poolRefEl = document.getElementById("accountPool25Ref"); const payingRefEl = document.getElementById("accountPayingRef");
+      if (poolRefEl) poolRefEl.textContent = formatEuro(pool25); if (payingRefEl) payingRefEl.textContent = formatNumber(paying);
+      if (shareEl && expEl) {
+        if (!state.isLoggedIn || !state.isSubscriber) { shareEl.textContent = "0,00 €"; expEl.textContent = !state.isLoggedIn ? "Reconnectez votre compte pour consulter votre part estimée." : "Activez l'abonnement mensuel pour être éligible à la part de 25 % sur les bénéfices nets."; }
+        else { shareEl.textContent = formatEuro(perSubscriber); expEl.textContent = netProfit > 0 ? `Estimation indicative sur ${formatEuro(pool25)} de cagnotte (25 % du bénéfice net) pour ${formatNumber(paying)} abonnés.` : "Aucun bénéfice net positif dans la simulation actuelle : part estimée à 0,00 €."; }
+      }
+    }
+    function renderPaymentsSimulator() {
+      const selectEl = document.getElementById("paymentMethodSelect");
+      if (selectEl) {
+        if (selectEl.options.length === 0) selectEl.innerHTML = Object.entries(PAYMENT_METHODS).map(([key, info]) => `<option value="${escapeHtml(key)}">${escapeHtml(info.label)}</option>`).join("");
+        if (PAYMENT_METHODS[state.paymentMethod]) selectEl.value = state.paymentMethod;
+      }
+      const methodInfo = PAYMENT_METHODS[state.paymentMethod] || PAYMENT_METHODS.carrier_orange;
+      const feeRateLabel = document.getElementById("paymentMethodFeeRateLabel"); const methodNoteEl = document.getElementById("paymentMethodNote");
+      if (feeRateLabel) feeRateLabel.textContent = `${(methodInfo.feeRate * 100).toFixed(1).replace(".", ",")} %`;
+      if (methodNoteEl) methodNoteEl.textContent = methodInfo.note;
+      const payingInput = document.getElementById("simPayingSubscribers"); const priceInput = document.getElementById("simMonthlyPrice"); const expensesInput = document.getElementById("simOperatingExpenses");
+      if (payingInput && document.activeElement !== payingInput) payingInput.value = String(state.sim.payingSubscribers);
+      if (priceInput && document.activeElement !== priceInput) priceInput.value = String(state.sim.monthlyPrice);
+      if (expensesInput && document.activeElement !== expensesInput) expensesInput.value = String(state.sim.operatingExpenses);
+      const paying = Math.max(0, Number(state.sim.payingSubscribers) || 0); const price = Math.max(0, Number(state.sim.monthlyPrice) || 0);
+      const fixedExpenses = Math.max(0, Number(state.sim.operatingExpenses) || 0); const grossRevenue = paying * price;
+      const paymentFees = grossRevenue * methodInfo.feeRate; const totalCosts = fixedExpenses + paymentFees;
+      const netProfit = grossRevenue - totalCosts; const pool25 = netProfit > 0 ? netProfit * 0.25 : 0; const perSubscriber = paying > 0 ? pool25 / paying : 0;
+      document.getElementById("simGrossRevenue").textContent = formatEuro(grossRevenue);
+      document.getElementById("simPaymentFees").textContent = formatEuro(paymentFees);
+      document.getElementById("simPaymentFeesDetail").textContent = `Basé sur ${(methodInfo.feeRate * 100).toFixed(1).replace(".", ",")} % (${methodInfo.shortLabel})`;
+      document.getElementById("simTotalCosts").textContent = formatEuro(totalCosts);
+      const netEl = document.getElementById("simNetProfit"); netEl.textContent = formatEuro(netProfit);
+      netEl.className = `text-xl font-bold ${netProfit > 0 ? "status-success-text" : "status-danger-text"}`;
+      document.getElementById("simPool25").textContent = formatEuro(pool25);
+      document.getElementById("simPerSubscriber").textContent = formatEuro(perSubscriber);
+    }
+    function renderStatusBanner() {
+      const methodInfo = PAYMENT_METHODS[state.paymentMethod] || PAYMENT_METHODS.carrier_orange;
+      const memberStatusEl = document.getElementById("bannerMemberStatus"); const messagingRuleEl = document.getElementById("bannerMessagingRule"); const paymentRuleEl = document.getElementById("bannerPaymentRule");
+      if (memberStatusEl) memberStatusEl.textContent = !state.isLoggedIn ? "○ Visiteur non connecté" : state.isSubscriber ? `● Connecté : ${state.profile.name} (Abonné ${formatNumber(state.sim.monthlyPrice)} €/mois)` : `● Connecté : ${state.profile.name} (Compte gratuit)`;
+      if (messagingRuleEl) {
+        const thresholdReached = Number(state.subscribers) >= Number(state.threshold);
+        messagingRuleEl.innerHTML = thresholdReached ? `Messagerie : <strong>Seuil 100 000 atteint (${formatNumber(state.sim.monthlyPrice)} €/mois)</strong>` : "Messagerie : <strong>Offerte sous 100 000</strong>";
+      }
+      if (paymentRuleEl) paymentRuleEl.textContent = `Paiement : ${methodInfo.shortLabel}`;
+      updatePersistenceBadge();
+    }
+    function renderAll() { applyTheme(state.theme); updateNetworkStatus(); renderRgpdControls(); renderThresholdSection(); renderStatusBanner(); renderDiscoverTab(); renderPhotosTab(); renderGroupTab(); renderMessagesTab(); renderAccountTab(); renderPaymentsSimulator(); setActiveTab(state.activeTab); }
+    function bindEvents() {
+      window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstallPrompt = e; });
+      window.addEventListener("appinstalled", () => { deferredInstallPrompt = null; showGlobalNotice("Attirances a été installé sur votre appareil !"); });
+      document.getElementById("installAppBtn").addEventListener("click", async () => {
+        if (deferredInstallPrompt) { deferredInstallPrompt.prompt(); const result = await deferredInstallPrompt.userChoice; if (result.outcome === "accepted") showGlobalNotice("Installation en cours..."); deferredInstallPrompt = null; }
+        else { const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent); showGlobalNotice(isIos ? "Sur iPhone/iPad (Safari) : appuyez sur Partager puis « Sur l'écran d'accueil »." : "Pour installer l'app : ouvrez le lien HTTPS dans Chrome puis utilisez le menu ⋮ → Installer."); }
+      });
+      window.addEventListener("online", updateNetworkStatus); window.addEventListener("offline", updateNetworkStatus);
+      document.getElementById("rgpdAcceptAllBtn").addEventListener("click", () => { state.rgpdConsent = { choice: "accepted", bannerDismissed: true, updatedAt: getCurrentTimeLabel() }; saveState(); renderRgpdControls(); showGlobalNotice("Préférences RGPD enregistrées : traceurs non essentiels acceptés."); });
+      document.getElementById("rgpdRefuseAllBtn").addEventListener("click", () => { state.rgpdConsent = { choice: "refused", bannerDismissed: true, updatedAt: getCurrentTimeLabel() }; state.registration.optAnalytics = false; saveState(); renderRgpdControls(); renderAccountTab(); showGlobalNotice("Préférences RGPD enregistrées : traceurs non essentiels refusés."); });
+      document.getElementById("rgpdHideBannerBtn").addEventListener("click", () => { state.rgpdConsent.bannerDismissed = true; saveState(); renderRgpdControls(); });
+      document.getElementById("footerManageRgpdBtn").addEventListener("click", () => { state.rgpdConsent.bannerDismissed = false; saveState(); renderRgpdControls(); });
+      document.getElementById("registrationConsentForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const emailInput = document.getElementById("regEmailInput"); const termsCheckbox = document.getElementById("regAcceptTermsCheckbox");
+        const updatesCheckbox = document.getElementById("regOptCommunityUpdatesCheckbox"); const analyticsCheckbox = document.getElementById("regOptAnalyticsCheckbox");
+        const feedbackEl = document.getElementById("registrationFeedback"); const email = emailInput.value.trim();
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { feedbackEl.textContent = "Veuillez saisir une adresse e-mail valide."; feedbackEl.className = "text-xs font-medium status-danger-text min-h-[1rem]"; return; }
+        if (!termsCheckbox.checked) { feedbackEl.textContent = "L'acceptation des CGU et de la politique de confidentialité est nécessaire."; feedbackEl.className = "text-xs font-medium status-warning-text min-h-[1rem]"; return; }
+        const timeNow = getCurrentTimeLabel();
+        state.registration = { completed: true, email, acceptedTerms: true, optCommunityUpdates: updatesCheckbox.checked, optAnalytics: analyticsCheckbox.checked, updatedAt: timeNow };
+        state.isLoggedIn = true;
+        if (analyticsCheckbox.checked) { state.rgpdConsent.choice = "accepted"; state.rgpdConsent.updatedAt = timeNow; }
+        else if (state.rgpdConsent.choice === "accepted") { state.rgpdConsent.choice = "refused"; state.rgpdConsent.updatedAt = timeNow; }
+        saveState(); feedbackEl.textContent = `Inscription enregistrée pour ${email}.`; feedbackEl.className = "text-xs font-medium status-success-text min-h-[1rem]";
+        renderRgpdControls(); renderStatusBanner(); renderAccountTab();
+      });
+      document.getElementById("withdrawOptConsentsBtn").addEventListener("click", () => {
+        state.registration.optCommunityUpdates = false; state.registration.optAnalytics = false; state.registration.updatedAt = getCurrentTimeLabel();
+        if (state.rgpdConsent.choice === "accepted") { state.rgpdConsent.choice = "refused"; state.rgpdConsent.updatedAt = state.registration.updatedAt; }
+        saveState(); renderRgpdControls(); renderAccountTab();
+        const feedbackEl = document.getElementById("registrationFeedback"); feedbackEl.textContent = "Vos consentements optionnels ont été retirés."; feedbackEl.className = "text-xs font-medium status-success-text min-h-[1rem]";
+      });
+      document.getElementById("themeSelector").addEventListener("change", (e) => { state.theme = e.target.value; saveState(); applyTheme(state.theme); });
+      document.getElementById("resetDemoBtn").addEventListener("click", resetPrototypeState);
+      document.getElementById("closeNoticeBtn").addEventListener("click", () => document.getElementById("globalNoticeBox").classList.add("hidden"));
+      document.querySelectorAll("[data-tab]").forEach((btn) => btn.addEventListener("click", () => { setActiveTab(btn.dataset.tab); window.scrollTo({ top: 0, behavior: "smooth" }); }));
+      document.getElementById("subscriberSlider").addEventListener("input", (e) => { state.subscribers = Math.max(0, Number(e.target.value) || 0); saveState(); renderThresholdSection(); renderStatusBanner(); renderMessagesTab(); });
+      document.querySelectorAll(".sub-preset-btn").forEach((btn) => btn.addEventListener("click", () => { state.subscribers = Math.max(0, Number(btn.dataset.subPreset) || 0); saveState(); renderThresholdSection(); renderStatusBanner(); renderMessagesTab(); }));
+      document.getElementById("filterSearch").addEventListener("input", (e) => { state.filters.search = e.target.value; saveState(); renderDiscoverTab(); });
+      document.getElementById("filterCity").addEventListener("input", (e) => { state.filters.city = e.target.value; saveState(); renderDiscoverTab(); });
+      document.getElementById("filterIntention").addEventListener("change", (e) => { state.filters.intention = e.target.value; saveState(); renderDiscoverTab(); });
+      document.getElementById("filterOnlineOnly").addEventListener("change", (e) => { state.filters.onlineOnly = e.target.checked; saveState(); renderDiscoverTab(); });
+      document.getElementById("resetFiltersBtn").addEventListener("click", () => { state.filters = { search: "", city: "", intention: "Toutes", onlineOnly: false }; saveState(); renderDiscoverTab(); });
+      document.getElementById("reportForm").addEventListener("submit", (e) => {
+        e.preventDefault(); const target = document.getElementById("reportTargetSelect").value; const reason = document.getElementById("reportReasonSelect").value; if (!target) return;
+        state.reports.unshift({ id: `rep-${Date.now()}`, target, reason, time: getCurrentTimeLabel() }); saveState();
+        document.getElementById("reportFeedback").textContent = `Signalement enregistré pour ${target}.`; renderDiscoverTab();
+      });
+      document.getElementById("addPhotoForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const captionInput = document.getElementById("photoCaptionInput"); const tagInput = document.getElementById("photoTagInput");
+        const fileInput = document.getElementById("photoFileInput"); const feedbackEl = document.getElementById("photoFeedback");
+        const caption = captionInput.value.trim(); const tag = tagInput.value.trim() || `${state.profile.city} • Instant`;
+        if (!caption) { feedbackEl.textContent = "Ajoutez une légende avant de publier votre photo."; feedbackEl.className = "text-xs font-medium status-danger-text min-h-[1rem]"; return; }
+        if (containsSensitiveContent(caption) || containsSensitiveContent(tag)) {
+          state.reports.unshift({ id: `rep-photo-${Date.now()}`, target: `Photo de ${state.profile.name}`, reason: "Contenu sensible ou lien détecté", time: getCurrentTimeLabel() });
+          saveState(); feedbackEl.textContent = "Publication bloquée par le filtre de sécurité."; feedbackEl.className = "text-xs font-medium status-warning-text min-h-[1rem]"; renderDiscoverTab(); return;
+        }
+        let imageUrl = "";
+        if (fileInput && fileInput.files && fileInput.files[0]) {
+          try { imageUrl = await compressImageToDataUrl(fileInput.files[0]); }
+          catch { feedbackEl.textContent = "Impossible de lire cette image. Essayez un autre fichier."; feedbackEl.className = "text-xs font-medium status-danger-text min-h-[1rem]"; return; }
+        }
+        const gradients = ["from-rose-400 via-amber-300 to-orange-200", "from-amber-500 via-orange-400 to-rose-300", "from-emerald-400 via-teal-300 to-cyan-200", "from-pink-400 via-rose-300 to-amber-200"];
+        state.phot
